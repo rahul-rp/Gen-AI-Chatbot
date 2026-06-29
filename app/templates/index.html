@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gen AI Chatbot</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
+  <style>
+    body { background: #f5f6fa; height: 100vh; display: flex; flex-direction: column; }
+
+    .navbar-brand span { font-weight: 700; letter-spacing: -0.5px; }
+
+    #sidebar {
+      width: 300px;
+      min-width: 260px;
+      background: #fff;
+      border-right: 1px solid #e3e6f0;
+      display: flex;
+      flex-direction: column;
+      padding: 1.5rem 1rem;
+      gap: 1rem;
+    }
+
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #chat-window {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    #chat-footer {
+      background: #fff;
+      border-top: 1px solid #e3e6f0;
+      padding: 1rem 2rem;
+    }
+
+    .bubble {
+      max-width: 70%;
+      padding: 0.65rem 1rem;
+      border-radius: 1.2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .bubble-user {
+      background: #0d6efd;
+      color: #fff;
+      border-bottom-right-radius: 0.25rem;
+      align-self: flex-end;
+    }
+    .bubble-bot {
+      background: #fff;
+      color: #212529;
+      border: 1px solid #e3e6f0;
+      border-bottom-left-radius: 0.25rem;
+      align-self: flex-start;
+    }
+    .bubble-error {
+      background: #fff3f3;
+      color: #842029;
+      border: 1px solid #f5c2c7;
+      align-self: flex-start;
+    }
+
+    .typing-indicator span {
+      display: inline-block;
+      width: 7px; height: 7px;
+      background: #adb5bd;
+      border-radius: 50%;
+      margin: 0 1px;
+      animation: bounce 1.2s infinite;
+    }
+    .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); }
+      40%           { transform: translateY(-6px); }
+    }
+
+    #drop-zone {
+      border: 2px dashed #c8cfe0;
+      border-radius: 0.75rem;
+      padding: 1.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      color: #6c757d;
+      font-size: 0.85rem;
+    }
+    #drop-zone.drag-over, #drop-zone:hover {
+      border-color: #0d6efd;
+      background: #f0f5ff;
+      color: #0d6efd;
+    }
+
+    #file-list { font-size: 0.82rem; }
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.5rem;
+      border-radius: 0.5rem;
+      background: #f8f9fa;
+      margin-bottom: 0.35rem;
+      color: #343a40;
+    }
+    .file-item .bi { color: #dc3545; font-size: 1rem; }
+
+    .empty-chat {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #adb5bd;
+      gap: 0.5rem;
+      user-select: none;
+    }
+    .empty-chat i { font-size: 3rem; }
+  </style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar navbar-dark bg-dark px-4 py-2">
+  <span class="navbar-brand mb-0 h1 d-flex align-items-center gap-2">
+    <i class="bi bi-robot"></i>
+    <span>Gen AI Chatbot</span>
+  </span>
+  <span class="text-secondary small">Powered by LlamaIndex + OpenAI</span>
+</nav>
+
+<!-- Body -->
+<div class="d-flex flex-row" style="flex:1; overflow:hidden;">
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div>
+      <p class="text-uppercase text-muted fw-semibold mb-2" style="font-size:0.72rem; letter-spacing:0.08em;">
+        <i class="bi bi-folder2-open me-1"></i> Documents
+      </p>
+
+      <!-- Drop zone -->
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <i class="bi bi-cloud-arrow-up fs-3 d-block mb-1"></i>
+        <div class="fw-medium">Click or drag &amp; drop PDF</div>
+        <div class="mt-1 text-muted" style="font-size:0.75rem;">PDF files only</div>
+      </div>
+      <input type="file" id="file-input" accept=".pdf" class="d-none" />
+
+      <!-- Upload status -->
+      <div id="upload-status" class="mt-2 small"></div>
+    </div>
+
+    <!-- Uploaded file list -->
+    <div>
+      <p class="text-uppercase text-muted fw-semibold mb-2" style="font-size:0.72rem; letter-spacing:0.08em;">
+        <i class="bi bi-file-earmark-text me-1"></i> Indexed Files
+      </p>
+      <div id="file-list">
+        <div class="text-muted small fst-italic">No files uploaded yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat area -->
+  <div id="main">
+    <div id="chat-window">
+      <div class="empty-chat" id="empty-state">
+        <i class="bi bi-chat-dots"></i>
+        <div class="fw-medium" style="font-size:0.95rem;">Upload a PDF, then ask anything</div>
+      </div>
+    </div>
+
+    <!-- Input bar -->
+    <div id="chat-footer">
+      <div class="input-group">
+        <input
+          id="question-input"
+          type="text"
+          class="form-control"
+          placeholder="Ask a question about your documents…"
+          autocomplete="off"
+        />
+        <button class="btn btn-primary px-4" id="send-btn" onclick="sendMessage()">
+          <i class="bi bi-send-fill"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const fileInput    = document.getElementById('file-input');
+  const dropZone     = document.getElementById('drop-zone');
+  const uploadStatus = document.getElementById('upload-status');
+  const fileList     = document.getElementById('file-list');
+  const chatWindow   = document.getElementById('chat-window');
+  const questionInput= document.getElementById('question-input');
+  const sendBtn      = document.getElementById('send-btn');
+  const emptyState   = document.getElementById('empty-state');
+
+  const indexedFiles = [];
+
+  // ── Drag-and-drop ────────────────────────────────────────────
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) uploadFile(file);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+
+  // ── Upload ───────────────────────────────────────────────────
+  async function uploadFile(file) {
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      showUploadStatus('Only PDF files are allowed.', 'danger');
+      return;
+    }
+
+    showUploadStatus('<span class="spinner-border spinner-border-sm me-1"></span> Uploading and indexing…', 'secondary');
+
+    const form = new FormData();
+    form.append('file', file);
+
+    try {
+      const res = await fetch('/api/documents/upload', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (res.ok) {
+        showUploadStatus('<i class="bi bi-check-circle-fill me-1"></i> Indexed successfully.', 'success');
+        addFileToList(data.filename);
+      } else {
+        showUploadStatus('<i class="bi bi-exclamation-circle-fill me-1"></i> ' + (data.detail || 'Upload failed.'), 'danger');
+      }
+    } catch {
+      showUploadStatus('<i class="bi bi-exclamation-circle-fill me-1"></i> Network error.', 'danger');
+    }
+
+    setTimeout(() => { uploadStatus.innerHTML = ''; }, 4000);
+  }
+
+  function showUploadStatus(html, type) {
+    uploadStatus.className = 'mt-2 small text-' + type;
+    uploadStatus.innerHTML = html;
+  }
+
+  function addFileToList(filename) {
+    if (indexedFiles.includes(filename)) return;
+    indexedFiles.push(filename);
+
+    if (indexedFiles.length === 1) fileList.innerHTML = '';
+
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.innerHTML = '<i class="bi bi-file-earmark-pdf-fill"></i><span class="text-truncate">' + escapeHtml(filename) + '</span>';
+    fileList.appendChild(item);
+  }
+
+  // ── Chat ─────────────────────────────────────────────────────
+  questionInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+
+  async function sendMessage() {
+    const question = questionInput.value.trim();
+    if (!question) return;
+
+    hideEmptyState();
+    appendBubble(question, 'user');
+    questionInput.value = '';
+    setInputDisabled(true);
+
+    const typingId = appendTyping();
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+      removeBubble(typingId);
+
+      if (res.ok) {
+        appendBubble(data.answer, 'bot');
+      } else {
+        appendBubble(data.detail || 'Something went wrong.', 'error');
+      }
+    } catch {
+      removeBubble(typingId);
+      appendBubble('Network error — could not reach the server.', 'error');
+    }
+
+    setInputDisabled(false);
+    questionInput.focus();
+  }
+
+  function appendBubble(text, type) {
+    const id = 'b-' + Date.now() + Math.random();
+    const cls = type === 'user' ? 'bubble-user' : type === 'error' ? 'bubble-error' : 'bubble-bot';
+    const div = document.createElement('div');
+    div.id = id;
+    div.className = 'bubble ' + cls;
+    div.innerHTML = escapeHtml(text).replace(/\n/g, '<br>');
+    chatWindow.appendChild(div);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return id;
+  }
+
+  function appendTyping() {
+    const id = 'typing-' + Date.now();
+    const div = document.createElement('div');
+    div.id = id;
+    div.className = 'bubble bubble-bot typing-indicator';
+    div.innerHTML = '<span></span><span></span><span></span>';
+    chatWindow.appendChild(div);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return id;
+  }
+
+  function removeBubble(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  }
+
+  function hideEmptyState() {
+    if (emptyState) emptyState.remove();
+  }
+
+  function setInputDisabled(disabled) {
+    questionInput.disabled = disabled;
+    sendBtn.disabled = disabled;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
